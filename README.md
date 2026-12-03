@@ -1,136 +1,121 @@
-# Trionix Tickets — Sistema de soporte con agentes
+# Trionix Tickets — support desk with agents
 
-**Estudiante:** Erick Fabián Donado Fonseca
-**Asignatura:** Desarrollo Web Backend · Node.js — Parcial segundo corte
-**Docente:** Rafael Pérez Meriño
+English · [Español](README.es.md)
 
-Aplicación para gestionar los tickets de soporte técnico de Trionix Labs y los agentes que los atienden.
-Una API REST en **Express** (validada con **Joi**) guarda los datos en **MongoDB** con **Mongoose** en dos
-colecciones relacionadas: `tickets` y `agentes`. Cada ticket puede tener un agente asignado (referencia
-`ObjectId`), que la API devuelve ya resuelto con `populate`. Un frontend estático en HTML/CSS/JS consume la API
-con `fetch` sin recargar la página.
+A REST API and single-page frontend for handling the technical support tickets of a (fictional) IT company, Trionix Labs, and the agents who work them. **Express 5** validates every request with **Joi** and stores the data in **MongoDB** through **Mongoose**, in two related collections: `tickets` and `agents`. Each ticket can have an assigned agent (an `ObjectId` reference) that the API returns already resolved with `populate`. A static HTML/CSS/JS frontend uses the API with `fetch`, without page reloads.
 
-## URL pública
+Coursework for *Backend Web Development · Node.js* (second-term exam), Universidad Simón Bolívar. Author: Erick Fabián Donado Fonseca. Instructor: Rafael Pérez Meriño. It was submitted in Spanish; the code, API and UI were switched to English afterwards.
 
-**[https://trionix-tickets-agentes-production.up.railway.app/]**
+![The tickets view](docs/screenshot.png)
 
-## Tecnologías
+## Stack
 
 Node.js (≥ 20) · Express 5 · Joi · MongoDB Atlas + Mongoose · HTML/CSS/JS · dotenv
 
-## Correrlo localmente
+## Run it locally
 
 ```bash
-git clone <url-del-repo>
+git clone https://github.com/KanuSaru/trionix-tickets-agentes.git
 cd trionix-tickets-agentes
 npm install
-cp .env.example .env        # y pon tu MONGODB_URI (local o Atlas)
-npm run seed                # (opcional) carga 4 agentes y 6 tickets de prueba — BORRA los datos existentes
+cp .env.example .env        # and set MONGODB_URI (local or Atlas)
+npm run seed                # (optional) loads 4 agents and 6 tickets — DELETES existing data
 npm run dev                 # http://localhost:3000
 ```
 
-Con el servidor corriendo, en otra terminal:
+With the server running, in another terminal:
 
 ```bash
-npm run probar                                         # prueba todos los endpoints contra localhost
-BASE_URL=https://tu-app.onrender.com npm run probar    # lo mismo contra producción
+npm run test:api                                        # tests every endpoint against localhost
+BASE_URL=https://your-app.example.com npm run test:api  # the same against a deployment
 ```
 
-El script crea sus propios datos, verifica cada código de estado (200/201/204/400/404/409) y los borra al final.
+The script creates its own data, checks every status code (200/201/204/400/404/409) in 53 checks, and deletes the data at the end.
 
-## Variables de entorno
+## Environment variables
 
-| Variable      | Obligatoria | Descripción                                                                 |
-|---------------|-------------|-----------------------------------------------------------------------------|
-| `MONGODB_URI` | Sí          | Cadena de conexión a MongoDB. En producción, la de MongoDB Atlas (`mongodb+srv://…/trionix`). |
-| `PORT`        | No          | Puerto HTTP. Por defecto `3000`; Render/Railway lo asignan solos.           |
+| Variable      | Required | Description |
+|---------------|----------|-------------|
+| `MONGODB_URI` | Yes      | MongoDB connection string. In production, the MongoDB Atlas one (`mongodb+srv://…/trionix`). |
+| `PORT`        | No       | HTTP port. Defaults to `3000`; Render and Railway set it themselves. |
 
-Los valores reales van en `.env` (local) o en el panel del servidor (producción). `.env` y `node_modules/` están en `.gitignore`.
+Real values go in `.env` (locally) or in the host's dashboard (production). `.env` and `node_modules/` are in `.gitignore`.
 
-## Estructura
+## Layout
 
 ```
-├── public/            index.html, styles.css, main.js (frontend)
-├── models/            Ticket.js, Agente.js (esquemas de Mongoose)
-├── routes/            tickets.js, agentes.js (rutas + esquemas Joi)
-├── middleware/        validar.js (Joi y ObjectId), errores.js (manejo uniforme de errores)
-├── pruebas/           probar-api.js (prueba automática de la API)
-├── db.js              conexión a MongoDB
-├── seed.js            datos de prueba
-└── app.js             arranque de Express
+├── public/        index.html, styles.css, main.js (frontend)
+├── models/        Ticket.js, Agent.js (Mongoose schemas)
+├── routes/        tickets.js, agents.js (routes + Joi schemas)
+├── middleware/    validate.js (Joi and ObjectId checks), errors.js (uniform error handling)
+├── tests/         api-test.js (automatic API test)
+├── docs/          screenshot.png
+├── db.js          MongoDB connection
+├── seed.js        sample data
+└── app.js         Express startup
 ```
 
 ## Endpoints
 
-Todos los errores responden con el mismo formato: `{ "error": "mensaje legible" }`.
+Every error has the same shape: `{ "error": "readable message" }`.
 
 ### Tickets
 
-| Método | Ruta | Respuestas |
+| Method | Route | Responses |
 |---|---|---|
-| GET | `/api/tickets?estado=&prioridad=&q=` | 200 (con `agente` resuelto) · 400 filtro inválido |
-| GET | `/api/tickets/:id` | 200 · 400 id mal formado · 404 |
-| POST | `/api/tickets` | 201 (estado siempre `abierto`) · 400 |
+| GET | `/api/tickets?status=&priority=&q=` | 200 (with `agent` resolved) · 400 invalid filter |
+| GET | `/api/tickets/:id` | 200 · 400 malformed id · 404 |
+| POST | `/api/tickets` | 201 (status is always `open`) · 400 |
 | PUT | `/api/tickets/:id` | 200 · 400 · 404 |
 | DELETE | `/api/tickets/:id` | 204 · 400 · 404 |
-| POST | `/api/tickets/:id/comentarios` | 201 · 400 · 404 |
-| POST | `/api/tickets/:id/asignar` `{ "agenteId": "…" }` | 200 · 400 (ids mal formados o agente inactivo) · 404 (ticket o agente no existe) |
+| POST | `/api/tickets/:id/comments` | 201 · 400 · 404 |
+| POST | `/api/tickets/:id/assign` `{ "agentId": "…" }` | 200 · 400 (malformed ids or inactive agent) · 404 (ticket or agent doesn't exist) |
 
-### Agentes
+### Agents
 
-| Método | Ruta | Respuestas |
+| Method | Route | Responses |
 |---|---|---|
-| GET | `/api/agentes?especialidad=&activo=` | 200 · 400 filtro inválido |
-| GET | `/api/agentes/stats` | 200 (bonus) |
-| GET | `/api/agentes/:id` | 200 · 400 · 404 |
-| GET | `/api/agentes/:id/tickets` | 200 · 400 · 404 |
-| POST | `/api/agentes` | 201 · 400 (Joi o correo duplicado) |
-| PUT | `/api/agentes/:id` | 200 · 400 (Joi o correo duplicado) · 404 |
-| DELETE | `/api/agentes/:id` | 204 · 404 · **409** si tiene tickets abiertos asignados |
+| GET | `/api/agents?specialty=&active=` | 200 · 400 invalid filter |
+| GET | `/api/agents/stats` | 200 |
+| GET | `/api/agents/:id` | 200 · 400 · 404 |
+| GET | `/api/agents/:id/tickets` | 200 · 400 · 404 |
+| POST | `/api/agents` | 201 · 400 (Joi or duplicate email) |
+| PUT | `/api/agents/:id` | 200 · 400 (Joi or duplicate email) · 404 |
+| DELETE | `/api/agents/:id` | 204 · 400 · 404 · **409** if it has open tickets assigned |
 
-Ejemplo de ticket con el agente resuelto:
+Values: `priority` is `low`, `medium` or `high`; `status` is `open` or `resolved`; `specialty` is `networks`, `software`, `hardware` or `general`.
+
+A ticket with its agent resolved:
 
 ```json
 {
   "_id": "6710…",
-  "cliente": "Distribuidora Caribe",
-  "asunto": "Sin conexión a internet en la sede norte",
-  "prioridad": "alta",
-  "estado": "abierto",
-  "comentarios": [{ "autor": "Laura Gómez", "texto": "Revisando el router…", "fecha": "…" }],
-  "agenteId": "670f…",
-  "agente": { "_id": "670f…", "nombre": "Laura Gómez", "especialidad": "redes" },
+  "customer": "Distribuidora Caribe",
+  "subject": "No internet connection at the north office",
+  "priority": "high",
+  "status": "open",
+  "comments": [{ "author": "Laura Gómez", "text": "Checking the main router…", "date": "…" }],
+  "agentId": "670f…",
+  "agent": { "_id": "670f…", "name": "Laura Gómez", "specialty": "networks" },
   "createdAt": "…",
   "updatedAt": "…"
 }
 ```
 
-## Decisiones de diseño
+## Design decisions
 
-- **Correo duplicado:** `unique: true` crea un índice único en MongoDB. Al repetirse, el motor lanza un error
-  `code: 11000` (no un `ValidationError`); `middleware/errores.js` lo captura y responde **400** con un mensaje legible.
-- **Agente resuelto:** las rutas usan `.populate("agenteId", "nombre especialidad")`. La transformación `toJSON`
-  del modelo `Ticket` expone ese objeto como `agente` (o `null` si no hay asignado) y deja `agenteId` como id plano.
-- **Orden de rutas:** `/api/agentes/stats` está declarada antes de `/api/agentes/:id`.
-- **Eliminar agente:** si tiene tickets *abiertos* → 409. Si solo tiene tickets resueltos, se elimina y esos
-  tickets quedan sin asignar (para no dejar referencias rotas).
-- **Índices en producción:** al arrancar, `app.js` ejecuta `createIndexes()` en ambos modelos antes de `app.listen`,
-  así el índice único de `email` existe también en Atlas.
+- **Duplicate email:** `unique: true` creates a unique index in MongoDB. A repeat makes the database throw a `code: 11000` error (not a `ValidationError`); `middleware/errors.js` catches it and answers **400** with a readable message.
+- **Resolved agent:** the routes use `.populate("agentId", "name specialty")`. The `Ticket` model's `toJSON` transform exposes that object as `agent` (or `null` when unassigned) and keeps `agentId` as the plain id.
+- **Route order:** `/api/agents/stats` is declared before `/api/agents/:id`.
+- **Deleting an agent:** with *open* tickets → 409. With only resolved tickets, the agent is deleted and those tickets become unassigned, so no broken references are left.
+- **Indexes in production:** on startup, `app.js` runs `createIndexes()` on both models before `app.listen`, so the unique `email` index exists on Atlas too.
 
-## Bonus implementados
+## Extras beyond the assignment
 
-1. **`GET /api/agentes/stats`** — agregación con `$lookup` de `agentes` → `tickets` que cuenta, por agente, los tickets `abierto` y `resuelto`.
-2. **`GET /api/tickets?q=texto`** — búsqueda con `$regex` (insensible a mayúsculas, con el texto escapado) sobre `asunto` y `cliente`.
-3. **Índice compuesto `{ agenteId: 1, estado: 1 }` en `tickets`** — siguiendo el criterio de indexar lo que se
-   filtra con frecuencia: lo usan `GET /api/agentes/:id/tickets` (filtra por `agenteId`), la regla del 409 al
-   eliminar un agente (`{ agenteId, estado: "abierto" }`, que usa ambos campos del índice) y el `$lookup` de las
-   estadísticas (busca tickets por `agenteId`). Como `agenteId` es el primer campo, el índice sirve tanto para
-   consultas por agente como por agente + estado.
+1. **`GET /api/agents/stats`** — an aggregation with `$lookup` from `agents` to `tickets` that counts each agent's `open` and `resolved` tickets.
+2. **`GET /api/tickets?q=text`** — a case-insensitive `$regex` search (with the text escaped) over `subject` and `customer`.
+3. **A compound index `{ agentId: 1, status: 1 }` on `tickets`**, indexing what is filtered often: `GET /api/agents/:id/tickets` (filters by `agentId`), the 409 rule when deleting an agent (`{ agentId, status: "open" }`, both fields of the index) and the stats `$lookup` (finds tickets by `agentId`). With `agentId` first, the index serves queries by agent and by agent + status.
 
-## Despliegue
+## Deployment
 
-- **Base de datos:** MongoDB Atlas (cluster M0 gratuito), base `trionix`.
-- **Servidor:** Railway (servicio desplegado desde este repositorio): build `npm install`, start `npm start`.
-- **Variables:** `MONGODB_URI` configurada en *Environment* del panel de Railway; nunca en el código.
-
-Verificación rápida en producción: `GET /api/health` → `{ "ok": true, "baseDeDatos": "conectada" }`.
+It ran on Railway (deployed from this repository: build `npm install`, start `npm start`) with a free MongoDB Atlas M0 cluster, and `MONGODB_URI` set in Railway's *Environment* panel, never in the code. That deployment is no longer running; run it locally as shown above. A quick production check is `GET /api/health` → `{ "ok": true, "database": "connected" }`.

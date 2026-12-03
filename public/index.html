@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,115 +8,115 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="marca">
+    <div class="brand">
       <span class="logo" aria-hidden="true">T</span>
       <div>
         <h1>Trionix Tickets</h1>
-        <p>Soporte técnico · Trionix Labs</p>
+        <p>Technical support · Trionix Labs</p>
       </div>
     </div>
     <nav class="tabs" role="tablist">
-      <button class="tab activo" role="tab" data-vista="tickets" aria-selected="true">Tickets</button>
-      <button class="tab" role="tab" data-vista="agentes" aria-selected="false">Agentes</button>
+      <button class="tab active" role="tab" data-view="tickets" aria-selected="true">Tickets</button>
+      <button class="tab" role="tab" data-view="agents" aria-selected="false">Agents</button>
     </nav>
   </header>
 
   <main>
-    <!-- ═══════════ VISTA TICKETS ═══════════ -->
-    <section id="vista-tickets" class="vista">
+    <!-- ═══════════ TICKETS VIEW ═══════════ -->
+    <section id="view-tickets" class="view">
       <aside class="panel">
-        <h2>Nuevo ticket</h2>
-        <form id="form-ticket" novalidate>
-          <label>Cliente
-            <input name="cliente" required minlength="2" maxlength="100" placeholder="Ej: Clínica del Prado" />
+        <h2>New ticket</h2>
+        <form id="ticket-form" novalidate>
+          <label>Customer
+            <input name="customer" required minlength="2" maxlength="100" placeholder="e.g. Clínica del Prado" />
           </label>
-          <label>Asunto
-            <input name="asunto" required minlength="5" maxlength="200" placeholder="Describe el problema" />
+          <label>Subject
+            <input name="subject" required minlength="5" maxlength="200" placeholder="Describe the problem" />
           </label>
-          <label>Prioridad
-            <select name="prioridad" required>
-              <option value="">Selecciona…</option>
-              <option value="baja">Baja</option>
-              <option value="media">Media</option>
-              <option value="alta">Alta</option>
+          <label>Priority
+            <select name="priority" required>
+              <option value="">Choose…</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
             </select>
           </label>
           <p class="form-msg" role="alert"></p>
-          <button type="submit" class="btn primario">Crear ticket</button>
+          <button type="submit" class="btn primary">Create ticket</button>
         </form>
       </aside>
 
-      <div class="contenido">
-        <div class="barra-filtros">
-          <input id="filtro-q" type="search" placeholder="Buscar por asunto o cliente…" aria-label="Buscar" />
-          <select id="filtro-estado" aria-label="Filtrar por estado">
-            <option value="">Todos los estados</option>
-            <option value="abierto">Abiertos</option>
-            <option value="resuelto">Resueltos</option>
+      <div class="content">
+        <div class="filter-bar">
+          <input id="filter-q" type="search" placeholder="Search by subject or customer…" aria-label="Search" />
+          <select id="filter-status" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="open">Open</option>
+            <option value="resolved">Resolved</option>
           </select>
-          <select id="filtro-prioridad" aria-label="Filtrar por prioridad">
-            <option value="">Todas las prioridades</option>
-            <option value="alta">Alta</option>
-            <option value="media">Media</option>
-            <option value="baja">Baja</option>
+          <select id="filter-priority" aria-label="Filter by priority">
+            <option value="">All priorities</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
           </select>
         </div>
-        <p id="resumen-tickets" class="resumen"></p>
-        <div id="lista-tickets" class="lista" aria-live="polite"></div>
+        <p id="tickets-summary" class="summary"></p>
+        <div id="ticket-list" class="list" aria-live="polite"></div>
       </div>
     </section>
 
-    <!-- ═══════════ VISTA AGENTES ═══════════ -->
-    <section id="vista-agentes" class="vista" hidden>
+    <!-- ═══════════ AGENTS VIEW ═══════════ -->
+    <section id="view-agents" class="view" hidden>
       <aside class="panel">
-        <h2>Nuevo agente</h2>
-        <form id="form-agente" novalidate>
-          <label>Nombre
-            <input name="nombre" required minlength="3" maxlength="100" placeholder="Ej: Laura Gómez" />
+        <h2>New agent</h2>
+        <form id="agent-form" novalidate>
+          <label>Name
+            <input name="name" required minlength="3" maxlength="100" placeholder="e.g. Laura Gómez" />
           </label>
-          <label>Correo
+          <label>Email
             <input name="email" type="email" required placeholder="laura@trionixlabs.com" />
           </label>
-          <label>Especialidad
-            <select name="especialidad" required>
-              <option value="">Selecciona…</option>
-              <option value="redes">Redes</option>
+          <label>Specialty
+            <select name="specialty" required>
+              <option value="">Choose…</option>
+              <option value="networks">Networks</option>
               <option value="software">Software</option>
               <option value="hardware">Hardware</option>
               <option value="general">General</option>
             </select>
           </label>
           <label class="check">
-            <input name="activo" type="checkbox" checked /> Activo
+            <input name="active" type="checkbox" checked /> Active
           </label>
           <p class="form-msg" role="alert"></p>
-          <button type="submit" class="btn primario">Crear agente</button>
+          <button type="submit" class="btn primary">Create agent</button>
         </form>
       </aside>
 
-      <div class="contenido">
-        <div class="barra-filtros">
-          <select id="filtro-especialidad" aria-label="Filtrar por especialidad">
-            <option value="">Todas las especialidades</option>
-            <option value="redes">Redes</option>
+      <div class="content">
+        <div class="filter-bar">
+          <select id="filter-specialty" aria-label="Filter by specialty">
+            <option value="">All specialties</option>
+            <option value="networks">Networks</option>
             <option value="software">Software</option>
             <option value="hardware">Hardware</option>
             <option value="general">General</option>
           </select>
-          <select id="filtro-activo" aria-label="Filtrar por estado del agente">
-            <option value="">Activos e inactivos</option>
-            <option value="true">Solo activos</option>
-            <option value="false">Solo inactivos</option>
+          <select id="filter-active" aria-label="Filter by agent status">
+            <option value="">Active and inactive</option>
+            <option value="true">Active only</option>
+            <option value="false">Inactive only</option>
           </select>
         </div>
-        <p id="resumen-agentes" class="resumen"></p>
-        <div id="lista-agentes" class="lista" aria-live="polite"></div>
-        <div id="tickets-de-agente" class="panel detalle" hidden></div>
+        <p id="agents-summary" class="summary"></p>
+        <div id="agent-list" class="list" aria-live="polite"></div>
+        <div id="agent-tickets" class="panel detail" hidden></div>
       </div>
     </section>
   </main>
 
-  <div id="avisos" class="avisos" aria-live="assertive"></div>
+  <div id="toasts" class="toasts" aria-live="assertive"></div>
 
   <script src="main.js"></script>
 </body>

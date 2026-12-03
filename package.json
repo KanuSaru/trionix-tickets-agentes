@@ -1,14 +1,14 @@
 {
   "name": "trionix-tickets-agentes",
   "version": "1.0.0",
-  "description": "Sistema de tickets de soporte con agentes — Express + Joi + MongoDB/Mongoose",
+  "description": "Support ticket system with agents — Express + Joi + MongoDB/Mongoose",
   "type": "module",
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
     "dev": "node --watch app.js",
     "seed": "node seed.js",
-    "probar": "node pruebas/probar-api.js"
+    "test:api": "node tests/api-test.js"
   },
   "engines": {
     "node": ">=20"

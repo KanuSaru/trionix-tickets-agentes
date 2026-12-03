@@ -1,20 +1,20 @@
 import mongoose from "mongoose";
 
 /**
- * Conecta a MongoDB usando la cadena de conexión de la variable de entorno MONGODB_URI.
- * - En local viene del archivo .env (cargado con dotenv en app.js / seed.js).
- * - En producción se configura en el panel del servidor (Render, Railway...), nunca en el código.
+ * Connects to MongoDB with the connection string in the MONGODB_URI environment variable.
+ * - Locally it comes from the .env file (loaded with dotenv in app.js / seed.js).
+ * - In production it's set in the host's dashboard, never in the code.
  */
-export async function conectarDB() {
+export async function connectDB() {
   const uri = process.env.MONGODB_URI;
 
   if (!uri) {
     throw new Error(
-      "Falta la variable de entorno MONGODB_URI. Crea un archivo .env (copia .env.example) " +
-        "o configúrala en el panel de tu servidor."
+      "The MONGODB_URI environment variable is missing. Create a .env file (copy .env.example) " +
+        "or set it in your host's dashboard."
     );
   }
 
   await mongoose.connect(uri);
-  console.log(`✔ MongoDB conectado → base "${mongoose.connection.name}" en ${mongoose.connection.host}`);
+  console.log(`✔ MongoDB connected → database "${mongoose.connection.name}" on ${mongoose.connection.host}`);
 }

@@ -1,421 +1,419 @@
-// Frontend de Trionix Tickets: consume la API con fetch, sin recargar la página.
+// Trionix Tickets frontend: uses the API with fetch, without reloading the page.
 
-// ═══════════ Estado ═══════════
+// ═══════════ State ═══════════
 let tickets = [];
-let agentes = [];
-let agentesActivos = []; // para el <select> de asignación
-let stats = {}; // { [agenteId]: { abiertos, resueltos } }
-const comentariosAbiertos = new Set(); // tickets con la sección de comentarios desplegada
+let agents = [];
+let activeAgents = []; // for the assignment <select>
+let stats = {}; // { [agentId]: { open, resolved } }
+const openComments = new Set(); // tickets whose comments section is expanded
 
-// ═══════════ Cliente de la API ═══════════
+// ═══════════ API client ═══════════
 class ApiError extends Error {
-  constructor(mensaje, status) {
-    super(mensaje);
+  constructor(message, status) {
+    super(message);
     this.status = status;
   }
 }
 
-/** Hace la petición y devuelve el JSON. Si la API responde con error, lanza ApiError con su mensaje. */
-async function api(ruta, { method = "GET", body } = {}) {
-  const opciones = { method, headers: {} };
+/** Makes the request and returns the JSON. If the API answers with an error, throws ApiError with its message. */
+async function api(route, { method = "GET", body } = {}) {
+  const options = { method, headers: {} };
   if (body !== undefined) {
-    opciones.headers["Content-Type"] = "application/json";
-    opciones.body = JSON.stringify(body);
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
   }
 
   let res;
   try {
-    res = await fetch(ruta, opciones);
+    res = await fetch(route, options);
   } catch {
-    throw new ApiError("No se pudo conectar con el servidor.", 0);
+    throw new ApiError("Couldn't reach the server.", 0);
   }
 
   if (res.status === 204) return null;
-  const datos = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(datos?.error ?? `Error inesperado (${res.status})`, res.status);
-  return datos;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(data?.error ?? `Unexpected error (${res.status})`, res.status);
+  return data;
 }
 
-// ═══════════ Utilidades de interfaz ═══════════
+// ═══════════ UI helpers ═══════════
 const $ = (sel) => document.querySelector(sel);
 
-const esc = (texto) =>
-  String(texto ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const esc = (text) =>
+  String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const iniciales = (nombre) =>
-  nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("");
+const initials = (name) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("");
 
-const formatoFecha = (iso) =>
-  new Date(iso).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" });
+const formatDate = (iso) =>
+  new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
-const TITULOS_ERROR = {
-  0: "Sin conexión",
-  400: "Datos no válidos",
-  404: "No encontrado",
-  409: "No se puede completar",
+const ERROR_TITLES = {
+  0: "No connection",
+  400: "Invalid data",
+  404: "Not found",
+  409: "Can't be done",
 };
 
-/** Muestra un aviso legible (nunca el JSON crudo). */
-function avisar(mensaje, tipo = "ok", titulo) {
+/** Shows a readable toast (never the raw JSON). */
+function toast(message, kind = "ok", title) {
   const div = document.createElement("div");
-  div.className = `aviso ${tipo}`;
-  div.innerHTML = `${titulo ? `<strong>${esc(titulo)}</strong>` : ""}${esc(mensaje)}`;
-  $("#avisos").append(div);
-  setTimeout(() => div.remove(), tipo === "error" ? 6500 : 3500);
+  div.className = `toast ${kind}`;
+  div.innerHTML = `${title ? `<strong>${esc(title)}</strong>` : ""}${esc(message)}`;
+  $("#toasts").append(div);
+  setTimeout(() => div.remove(), kind === "error" ? 6500 : 3500);
 }
 
-function avisarError(err) {
-  avisar(err.message, "error", TITULOS_ERROR[err.status] ?? "Error del servidor");
+function toastError(err) {
+  toast(err.message, "error", ERROR_TITLES[err.status] ?? "Server error");
 }
 
-/** Ejecuta una acción deshabilitando el botón mientras tanto y mostrando errores legibles. */
-async function conBoton(boton, accion) {
-  if (boton) boton.disabled = true;
+/** Runs an action with the button disabled meanwhile, showing readable errors. */
+async function withButton(button, action) {
+  if (button) button.disabled = true;
   try {
-    await accion();
+    await action();
   } catch (err) {
-    avisarError(err);
+    toastError(err);
   } finally {
-    if (boton) boton.disabled = false;
+    if (button) button.disabled = false;
   }
 }
 
-// ═══════════ Carga de datos ═══════════
-async function cargarTickets() {
+// ═══════════ Loading data ═══════════
+async function loadTickets() {
   const params = new URLSearchParams();
-  const q = $("#filtro-q").value.trim();
+  const q = $("#filter-q").value.trim();
   if (q) params.set("q", q);
-  if ($("#filtro-estado").value) params.set("estado", $("#filtro-estado").value);
-  if ($("#filtro-prioridad").value) params.set("prioridad", $("#filtro-prioridad").value);
+  if ($("#filter-status").value) params.set("status", $("#filter-status").value);
+  if ($("#filter-priority").value) params.set("priority", $("#filter-priority").value);
 
   tickets = await api(`/api/tickets${params.size ? `?${params}` : ""}`);
   renderTickets();
 }
 
-async function cargarAgentes() {
+async function loadAgents() {
   const params = new URLSearchParams();
-  if ($("#filtro-especialidad").value) params.set("especialidad", $("#filtro-especialidad").value);
-  if ($("#filtro-activo").value) params.set("activo", $("#filtro-activo").value);
+  if ($("#filter-specialty").value) params.set("specialty", $("#filter-specialty").value);
+  if ($("#filter-active").value) params.set("active", $("#filter-active").value);
 
-  const [lista, listaStats, todos] = await Promise.all([
-    api(`/api/agentes${params.size ? `?${params}` : ""}`),
-    api("/api/agentes/stats"),
-    api("/api/agentes?activo=true"), // para el <select> de asignación
+  const [list, statsList, allActive] = await Promise.all([
+    api(`/api/agents${params.size ? `?${params}` : ""}`),
+    api("/api/agents/stats"),
+    api("/api/agents?active=true"), // for the assignment <select>
   ]);
 
-  agentes = lista;
-  agentesActivos = todos;
-  stats = Object.fromEntries(listaStats.map((s) => [s._id, s]));
-  renderAgentes();
-  renderTickets(); // el <select> de asignación depende de los agentes activos
+  agents = list;
+  activeAgents = allActive;
+  stats = Object.fromEntries(statsList.map((s) => [s._id, s]));
+  renderAgents();
+  renderTickets(); // the assignment <select> depends on the active agents
 }
 
-async function refrescarTodo() {
-  await Promise.all([cargarTickets(), cargarAgentes()]);
+async function refreshAll() {
+  await Promise.all([loadTickets(), loadAgents()]);
 }
 
 // ═══════════ Render: tickets ═══════════
 function renderTickets() {
-  const cont = $("#lista-tickets");
-  $("#resumen-tickets").textContent =
+  const list = $("#ticket-list");
+  $("#tickets-summary").textContent =
     `${tickets.length} ticket${tickets.length === 1 ? "" : "s"} · ` +
-    `${tickets.filter((t) => t.estado === "abierto").length} abierto(s)`;
+    `${tickets.filter((t) => t.status === "open").length} open`;
 
   if (!tickets.length) {
-    cont.innerHTML = `<div class="vacio">No hay tickets que coincidan. Crea uno con el formulario.</div>`;
+    list.innerHTML = `<div class="empty">No matching tickets. Create one with the form.</div>`;
     return;
   }
-  cont.innerHTML = tickets.map(tarjetaTicket).join("");
+  list.innerHTML = tickets.map(ticketCard).join("");
 }
 
-function tarjetaTicket(t) {
-  const agenteHtml = t.agente
-    ? `<span class="avatar">${esc(iniciales(t.agente.nombre))}</span>
-       <span>Atiende <b>${esc(t.agente.nombre)}</b> · ${esc(t.agente.especialidad)}</span>`
-    : `<span class="sin">Sin asignar</span>`;
+function ticketCard(t) {
+  const agentHtml = t.agent
+    ? `<span class="avatar">${esc(initials(t.agent.name))}</span>
+       <span>Handled by <b>${esc(t.agent.name)}</b> · ${esc(t.agent.specialty)}</span>`
+    : `<span class="none">Unassigned</span>`;
 
-  const opciones = agentesActivos
+  const options = activeAgents
     .map(
       (a) =>
-        `<option value="${a._id}" ${t.agente && t.agente._id === a._id ? "selected" : ""}>
-          ${esc(a.nombre)} (${esc(a.especialidad)})
+        `<option value="${a._id}" ${t.agent && t.agent._id === a._id ? "selected" : ""}>
+          ${esc(a.name)} (${esc(a.specialty)})
         </option>`
     )
     .join("");
 
-  const comentarios = t.comentarios.length
-    ? `<ul>${t.comentarios
-        .map(
-          (c) => `<li><div class="meta">${esc(c.autor)} · ${formatoFecha(c.fecha)}</div>${esc(c.texto)}</li>`
-        )
+  const comments = t.comments.length
+    ? `<ul>${t.comments
+        .map((c) => `<li><div class="meta">${esc(c.author)} · ${formatDate(c.date)}</div>${esc(c.text)}</li>`)
         .join("")}</ul>`
-    : `<p class="resumen">Aún no hay comentarios.</p>`;
+    : `<p class="summary">No comments yet.</p>`;
 
   return `
-  <article class="ticket ${t.estado}" data-id="${t._id}">
-    <div class="ticket-cabecera">
+  <article class="ticket ${t.status}" data-id="${t._id}">
+    <div class="ticket-header">
       <div>
-        <h3>${esc(t.asunto)}</h3>
-        <p class="cliente">${esc(t.cliente)} · ${formatoFecha(t.createdAt)}</p>
+        <h3>${esc(t.subject)}</h3>
+        <p class="customer">${esc(t.customer)} · ${formatDate(t.createdAt)}</p>
       </div>
       <div class="badges">
-        <span class="badge ${t.prioridad}">${t.prioridad}</span>
-        <span class="badge ${t.estado}">${t.estado}</span>
+        <span class="badge ${t.priority}">${t.priority}</span>
+        <span class="badge ${t.status}">${t.status}</span>
       </div>
     </div>
 
-    <div class="agente-asignado">${agenteHtml}</div>
+    <div class="assigned-agent">${agentHtml}</div>
 
-    <details class="comentarios" ${comentariosAbiertos.has(t._id) ? "open" : ""}>
-      <summary>Comentarios (${t.comentarios.length})</summary>
-      ${comentarios}
-      <form class="form-comentario" data-id="${t._id}">
-        <input name="autor" placeholder="Autor" required minlength="2" />
-        <input name="texto" placeholder="Escribe un comentario…" required minlength="3" />
-        <button class="btn" type="submit">Comentar</button>
+    <details class="comments" ${openComments.has(t._id) ? "open" : ""}>
+      <summary>Comments (${t.comments.length})</summary>
+      ${comments}
+      <form class="comment-form" data-id="${t._id}">
+        <input name="author" placeholder="Author" required minlength="2" />
+        <input name="text" placeholder="Write a comment…" required minlength="3" />
+        <button class="btn" type="submit">Comment</button>
       </form>
     </details>
 
-    <div class="acciones">
-      <div class="asignar">
-        <select aria-label="Agente a asignar" ${agentesActivos.length ? "" : "disabled"}>
-          <option value="">${agentesActivos.length ? "Elegir agente activo…" : "No hay agentes activos"}</option>
-          ${opciones}
+    <div class="actions">
+      <div class="assign">
+        <select aria-label="Agent to assign" ${activeAgents.length ? "" : "disabled"}>
+          <option value="">${activeAgents.length ? "Choose an active agent…" : "No active agents"}</option>
+          ${options}
         </select>
-        <button class="btn" data-accion="asignar">Asignar</button>
+        <button class="btn" data-action="assign">Assign</button>
       </div>
       ${
-        t.estado === "abierto"
-          ? `<button class="btn primario" data-accion="resolver">Marcar resuelto</button>`
-          : `<button class="btn" data-accion="reabrir">Reabrir</button>`
+        t.status === "open"
+          ? `<button class="btn primary" data-action="resolve">Mark resolved</button>`
+          : `<button class="btn" data-action="reopen">Reopen</button>`
       }
-      <button class="btn peligro" data-accion="eliminar">Eliminar</button>
+      <button class="btn danger" data-action="delete">Delete</button>
     </div>
   </article>`;
 }
 
-// ═══════════ Render: agentes ═══════════
-function renderAgentes() {
-  const cont = $("#lista-agentes");
-  $("#resumen-agentes").textContent = `${agentes.length} agente${agentes.length === 1 ? "" : "s"}`;
+// ═══════════ Render: agents ═══════════
+function renderAgents() {
+  const list = $("#agent-list");
+  $("#agents-summary").textContent = `${agents.length} agent${agents.length === 1 ? "" : "s"}`;
 
-  if (!agentes.length) {
-    cont.innerHTML = `<div class="vacio">No hay agentes. Registra uno con el formulario.</div>`;
+  if (!agents.length) {
+    list.innerHTML = `<div class="empty">No agents. Register one with the form.</div>`;
     return;
   }
 
-  cont.innerHTML = agentes
+  list.innerHTML = agents
     .map((a) => {
-      const s = stats[a._id] ?? { abiertos: 0, resueltos: 0 };
+      const s = stats[a._id] ?? { open: 0, resolved: 0 };
       return `
-      <article class="agente ${a.activo ? "" : "inactivo"}" data-id="${a._id}">
-        <span class="avatar">${esc(iniciales(a.nombre))}</span>
+      <article class="agent ${a.active ? "" : "inactive"}" data-id="${a._id}">
+        <span class="avatar">${esc(initials(a.name))}</span>
         <div>
-          <h3>${esc(a.nombre)}
-            <span class="badge esp">${esc(a.especialidad)}</span>
-            ${a.activo ? "" : `<span class="badge inactivo">inactivo</span>`}
+          <h3>${esc(a.name)}
+            <span class="badge specialty">${esc(a.specialty)}</span>
+            ${a.active ? "" : `<span class="badge inactive">inactive</span>`}
           </h3>
           <p class="email">${esc(a.email)}</p>
-          <p class="conteo"><b>${s.abiertos}</b> abierto(s) · <b>${s.resueltos}</b> resuelto(s)</p>
+          <p class="counts"><b>${s.open}</b> open · <b>${s.resolved}</b> resolved</p>
         </div>
-        <div class="botones">
-          <button class="btn" data-accion="ver-tickets">Ver tickets</button>
-          <button class="btn" data-accion="activar">${a.activo ? "Desactivar" : "Activar"}</button>
-          <button class="btn peligro" data-accion="eliminar-agente">Eliminar</button>
+        <div class="buttons">
+          <button class="btn" data-action="view-tickets">View tickets</button>
+          <button class="btn" data-action="toggle-active">${a.active ? "Deactivate" : "Activate"}</button>
+          <button class="btn danger" data-action="delete-agent">Delete</button>
         </div>
       </article>`;
     })
     .join("");
 }
 
-async function mostrarTicketsDeAgente(id) {
-  const agente = agentes.find((a) => a._id === id);
-  const lista = await api(`/api/agentes/${id}/tickets`);
-  const panel = $("#tickets-de-agente");
+async function showAgentTickets(id) {
+  const agent = agents.find((a) => a._id === id);
+  const list = await api(`/api/agents/${id}/tickets`);
+  const panel = $("#agent-tickets");
   panel.hidden = false;
   panel.innerHTML = `
-    <div class="cabecera">
-      <h2>Tickets de ${esc(agente?.nombre ?? "agente")}</h2>
-      <button class="btn enlace" data-accion="cerrar-detalle">Cerrar</button>
+    <div class="heading">
+      <h2>Tickets for ${esc(agent?.name ?? "agent")}</h2>
+      <button class="btn link" data-action="close-detail">Close</button>
     </div>
     ${
-      lista.length
-        ? `<ul>${lista
+      list.length
+        ? `<ul>${list
             .map(
-              (t) => `<li><b>${esc(t.asunto)}</b> — ${esc(t.cliente)}
-                <span class="badge ${t.prioridad}">${t.prioridad}</span>
-                <span class="badge ${t.estado}">${t.estado}</span></li>`
+              (t) => `<li><b>${esc(t.subject)}</b> — ${esc(t.customer)}
+                <span class="badge ${t.priority}">${t.priority}</span>
+                <span class="badge ${t.status}">${t.status}</span></li>`
             )
             .join("")}</ul>`
-        : `<p class="resumen">No tiene tickets asignados.</p>`
+        : `<p class="summary">No tickets assigned.</p>`
     }`;
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// ═══════════ Eventos: formularios de creación ═══════════
-$("#form-ticket").addEventListener("submit", async (e) => {
-  e.preventDefault(); // evita recargar la página
+// ═══════════ Events: create forms ═══════════
+$("#ticket-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); // don't reload the page
   const form = e.currentTarget;
   const msg = form.querySelector(".form-msg");
-  const datos = Object.fromEntries(new FormData(form));
+  const data = Object.fromEntries(new FormData(form));
 
-  await conBoton(form.querySelector("button"), async () => {
+  await withButton(form.querySelector("button"), async () => {
     msg.className = "form-msg";
     msg.textContent = "";
     try {
-      const nuevo = await api("/api/tickets", { method: "POST", body: datos });
+      const created = await api("/api/tickets", { method: "POST", body: data });
       form.reset();
-      avisar(`Ticket "${nuevo.asunto}" creado.`);
-      await cargarTickets();
+      toast(`Ticket "${created.subject}" created.`);
+      await loadTickets();
     } catch (err) {
-      msg.textContent = err.message; // error legible junto al formulario
+      msg.textContent = err.message; // a readable error next to the form
     }
   });
 });
 
-$("#form-agente").addEventListener("submit", async (e) => {
+$("#agent-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.currentTarget;
   const msg = form.querySelector(".form-msg");
   const fd = new FormData(form);
-  const datos = {
-    nombre: fd.get("nombre"),
+  const data = {
+    name: fd.get("name"),
     email: fd.get("email"),
-    especialidad: fd.get("especialidad"),
-    activo: fd.get("activo") === "on",
+    specialty: fd.get("specialty"),
+    active: fd.get("active") === "on",
   };
 
-  await conBoton(form.querySelector("button"), async () => {
+  await withButton(form.querySelector("button"), async () => {
     msg.textContent = "";
     try {
-      const nuevo = await api("/api/agentes", { method: "POST", body: datos });
+      const created = await api("/api/agents", { method: "POST", body: data });
       form.reset();
-      avisar(`Agente ${nuevo.nombre} registrado.`);
-      await cargarAgentes();
+      toast(`Agent ${created.name} registered.`);
+      await loadAgents();
     } catch (err) {
-      msg.textContent = err.message; // ej: "Ya existe un agente registrado con el correo …"
+      msg.textContent = err.message; // e.g. "An agent with the email … already exists"
     }
   });
 });
 
-// ═══════════ Eventos: acciones sobre tickets (delegación) ═══════════
-$("#lista-tickets").addEventListener("click", async (e) => {
-  const boton = e.target.closest("button[data-accion]");
-  if (!boton) return;
-  const tarjeta = boton.closest(".ticket");
-  const id = tarjeta.dataset.id;
+// ═══════════ Events: ticket actions (delegation) ═══════════
+$("#ticket-list").addEventListener("click", async (e) => {
+  const button = e.target.closest("button[data-action]");
+  if (!button) return;
+  const card = button.closest(".ticket");
+  const id = card.dataset.id;
   const ticket = tickets.find((t) => t._id === id);
 
-  await conBoton(boton, async () => {
-    switch (boton.dataset.accion) {
-      case "asignar": {
-        const agenteId = tarjeta.querySelector(".asignar select").value;
-        if (!agenteId) return avisar("Elige un agente de la lista.", "error", "Falta el agente");
-        const actualizado = await api(`/api/tickets/${id}/asignar`, { method: "POST", body: { agenteId } });
-        avisar(`Asignado a ${actualizado.agente.nombre}.`);
+  await withButton(button, async () => {
+    switch (button.dataset.action) {
+      case "assign": {
+        const agentId = card.querySelector(".assign select").value;
+        if (!agentId) return toast("Choose an agent from the list.", "error", "No agent chosen");
+        const updated = await api(`/api/tickets/${id}/assign`, { method: "POST", body: { agentId } });
+        toast(`Assigned to ${updated.agent.name}.`);
         break;
       }
-      case "resolver":
-        await api(`/api/tickets/${id}`, { method: "PUT", body: { estado: "resuelto" } });
-        avisar("Ticket marcado como resuelto.");
+      case "resolve":
+        await api(`/api/tickets/${id}`, { method: "PUT", body: { status: "resolved" } });
+        toast("Ticket marked as resolved.");
         break;
-      case "reabrir":
-        await api(`/api/tickets/${id}`, { method: "PUT", body: { estado: "abierto" } });
-        avisar("Ticket reabierto.");
+      case "reopen":
+        await api(`/api/tickets/${id}`, { method: "PUT", body: { status: "open" } });
+        toast("Ticket reopened.");
         break;
-      case "eliminar":
-        if (!confirm(`¿Eliminar el ticket "${ticket?.asunto}"?`)) return;
+      case "delete":
+        if (!confirm(`Delete the ticket "${ticket?.subject}"?`)) return;
         await api(`/api/tickets/${id}`, { method: "DELETE" });
-        avisar("Ticket eliminado.");
+        toast("Ticket deleted.");
         break;
     }
-    await refrescarTodo();
+    await refreshAll();
   });
 });
 
-// Agregar comentario
-$("#lista-tickets").addEventListener("submit", async (e) => {
-  const form = e.target.closest(".form-comentario");
+// Add a comment
+$("#ticket-list").addEventListener("submit", async (e) => {
+  const form = e.target.closest(".comment-form");
   if (!form) return;
   e.preventDefault();
   const id = form.dataset.id;
-  const datos = Object.fromEntries(new FormData(form));
+  const data = Object.fromEntries(new FormData(form));
 
-  await conBoton(form.querySelector("button"), async () => {
-    const actualizado = await api(`/api/tickets/${id}/comentarios`, { method: "POST", body: datos });
-    comentariosAbiertos.add(id);
-    tickets = tickets.map((t) => (t._id === id ? actualizado : t));
+  await withButton(form.querySelector("button"), async () => {
+    const updated = await api(`/api/tickets/${id}/comments`, { method: "POST", body: data });
+    openComments.add(id);
+    tickets = tickets.map((t) => (t._id === id ? updated : t));
     renderTickets();
-    avisar("Comentario agregado.");
+    toast("Comment added.");
   });
 });
 
-// Recordar qué secciones de comentarios están abiertas entre renders
-$("#lista-tickets").addEventListener(
+// Remember which comment sections are open between renders
+$("#ticket-list").addEventListener(
   "toggle",
   (e) => {
-    if (!e.target.matches("details.comentarios")) return;
+    if (!e.target.matches("details.comments")) return;
     const id = e.target.closest(".ticket").dataset.id;
-    e.target.open ? comentariosAbiertos.add(id) : comentariosAbiertos.delete(id);
+    e.target.open ? openComments.add(id) : openComments.delete(id);
   },
   true
 );
 
-// ═══════════ Eventos: acciones sobre agentes ═══════════
-$("#lista-agentes").addEventListener("click", async (e) => {
-  const boton = e.target.closest("button[data-accion]");
-  if (!boton) return;
-  const id = boton.closest(".agente").dataset.id;
-  const agente = agentes.find((a) => a._id === id);
+// ═══════════ Events: agent actions ═══════════
+$("#agent-list").addEventListener("click", async (e) => {
+  const button = e.target.closest("button[data-action]");
+  if (!button) return;
+  const id = button.closest(".agent").dataset.id;
+  const agent = agents.find((a) => a._id === id);
 
-  await conBoton(boton, async () => {
-    switch (boton.dataset.accion) {
-      case "ver-tickets":
-        await mostrarTicketsDeAgente(id);
+  await withButton(button, async () => {
+    switch (button.dataset.action) {
+      case "view-tickets":
+        await showAgentTickets(id);
         return;
-      case "activar":
-        await api(`/api/agentes/${id}`, { method: "PUT", body: { activo: !agente.activo } });
-        avisar(`${agente.nombre} ahora está ${agente.activo ? "inactivo" : "activo"}.`);
+      case "toggle-active":
+        await api(`/api/agents/${id}`, { method: "PUT", body: { active: !agent.active } });
+        toast(`${agent.name} is now ${agent.active ? "inactive" : "active"}.`);
         break;
-      case "eliminar-agente":
-        if (!confirm(`¿Eliminar al agente ${agente.nombre}?`)) return;
-        await api(`/api/agentes/${id}`, { method: "DELETE" }); // puede responder 409
-        avisar(`Agente ${agente.nombre} eliminado.`);
-        $("#tickets-de-agente").hidden = true;
+      case "delete-agent":
+        if (!confirm(`Delete the agent ${agent.name}?`)) return;
+        await api(`/api/agents/${id}`, { method: "DELETE" }); // may answer 409
+        toast(`Agent ${agent.name} deleted.`);
+        $("#agent-tickets").hidden = true;
         break;
     }
-    await refrescarTodo();
+    await refreshAll();
   });
 });
 
-$("#tickets-de-agente").addEventListener("click", (e) => {
-  if (e.target.closest('[data-accion="cerrar-detalle"]')) $("#tickets-de-agente").hidden = true;
+$("#agent-tickets").addEventListener("click", (e) => {
+  if (e.target.closest('[data-action="close-detail"]')) $("#agent-tickets").hidden = true;
 });
 
-// ═══════════ Filtros ═══════════
-let temporizadorBusqueda;
-$("#filtro-q").addEventListener("input", () => {
-  clearTimeout(temporizadorBusqueda);
-  temporizadorBusqueda = setTimeout(() => cargarTickets().catch(avisarError), 300);
+// ═══════════ Filters ═══════════
+let searchTimer;
+$("#filter-q").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => loadTickets().catch(toastError), 300);
 });
-for (const sel of ["#filtro-estado", "#filtro-prioridad"]) {
-  $(sel).addEventListener("change", () => cargarTickets().catch(avisarError));
+for (const sel of ["#filter-status", "#filter-priority"]) {
+  $(sel).addEventListener("change", () => loadTickets().catch(toastError));
 }
-for (const sel of ["#filtro-especialidad", "#filtro-activo"]) {
-  $(sel).addEventListener("change", () => cargarAgentes().catch(avisarError));
+for (const sel of ["#filter-specialty", "#filter-active"]) {
+  $(sel).addEventListener("change", () => loadAgents().catch(toastError));
 }
 
-// ═══════════ Pestañas ═══════════
+// ═══════════ Tabs ═══════════
 document.querySelectorAll(".tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((t) => {
-      const activa = t === tab;
-      t.classList.toggle("activo", activa);
-      t.setAttribute("aria-selected", activa);
-      $(`#vista-${t.dataset.vista}`).hidden = !activa;
+      const isActive = t === tab;
+      t.classList.toggle("active", isActive);
+      t.setAttribute("aria-selected", isActive);
+      $(`#view-${t.dataset.view}`).hidden = !isActive;
     });
   });
 });
 
-// ═══════════ Inicio ═══════════
-refrescarTodo().catch(avisarError);
+// ═══════════ Start ═══════════
+refreshAll().catch(toastError);
