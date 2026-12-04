@@ -1,140 +1,140 @@
 import { Router } from "express";
 import Joi from "joi";
-import Ticket, { PRIORIDADES, ESTADOS, CAMPOS_AGENTE } from "../models/Ticket.js";
-import Agente from "../models/Agente.js";
-import { validarBody, validarQuery, validarId, OBJECT_ID_REGEX } from "../middleware/validar.js";
+import Ticket, { PRIORITIES, STATUSES, AGENT_FIELDS } from "../models/Ticket.js";
+import Agent from "../models/Agent.js";
+import { validateBody, validateQuery, validateId, OBJECT_ID_REGEX } from "../middleware/validate.js";
 
 const router = Router();
 
-// ───────────── Esquemas Joi ─────────────
+// ───────────── Joi schemas ─────────────
 
-// Al crear NO se acepta "estado" ni "agenteId": stripUnknown los descarta.
-const crearTicketSchema = Joi.object({
-  cliente: Joi.string().trim().min(2).max(100).required(),
-  asunto: Joi.string().trim().min(5).max(200).required(),
-  prioridad: Joi.string().valid(...PRIORIDADES).required(),
+// Creating does NOT accept "status" or "agentId": stripUnknown drops them.
+const createTicketSchema = Joi.object({
+  customer: Joi.string().trim().min(2).max(100).required(),
+  subject: Joi.string().trim().min(5).max(200).required(),
+  priority: Joi.string().valid(...PRIORITIES).required(),
 });
 
-// Actualización parcial: todos opcionales, pero al menos uno.
-// El agente se cambia solo con POST /:id/asignar.
-const actualizarTicketSchema = Joi.object({
-  cliente: Joi.string().trim().min(2).max(100),
-  asunto: Joi.string().trim().min(5).max(200),
-  prioridad: Joi.string().valid(...PRIORIDADES),
-  estado: Joi.string().valid(...ESTADOS),
+// Partial update: everything optional, but at least one field.
+// The agent only changes through POST /:id/assign.
+const updateTicketSchema = Joi.object({
+  customer: Joi.string().trim().min(2).max(100),
+  subject: Joi.string().trim().min(5).max(200),
+  priority: Joi.string().valid(...PRIORITIES),
+  status: Joi.string().valid(...STATUSES),
 }).min(1);
 
-const comentarioSchema = Joi.object({
-  autor: Joi.string().trim().min(2).max(100).required(),
-  texto: Joi.string().trim().min(3).max(1000).required(),
+const commentSchema = Joi.object({
+  author: Joi.string().trim().min(2).max(100).required(),
+  text: Joi.string().trim().min(3).max(1000).required(),
 });
 
-const asignarSchema = Joi.object({
-  agenteId: Joi.string()
+const assignSchema = Joi.object({
+  agentId: Joi.string()
     .pattern(OBJECT_ID_REGEX)
     .required()
-    .messages({ "string.pattern.base": "El agenteId no tiene un formato de ObjectId válido" }),
+    .messages({ "string.pattern.base": "The agentId isn't a valid ObjectId" }),
 });
 
-const filtrosSchema = Joi.object({
-  estado: Joi.string().valid(...ESTADOS),
-  prioridad: Joi.string().valid(...PRIORIDADES),
-  q: Joi.string().trim().max(100).allow(""), // BONUS 22: búsqueda de texto
+const filtersSchema = Joi.object({
+  status: Joi.string().valid(...STATUSES),
+  priority: Joi.string().valid(...PRIORITIES),
+  q: Joi.string().trim().max(100).allow(""), // text search
 });
 
-// Escapa caracteres especiales para que el texto del usuario se busque literal en el $regex
-const escaparRegex = (texto) => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Escapes special characters so the user's text is matched literally in the $regex
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// ───────────── Rutas ─────────────
+// ───────────── Routes ─────────────
 
-// 1. GET /api/tickets?estado=&prioridad=&q=
-router.get("/", validarQuery(filtrosSchema), async (req, res) => {
-  const { estado, prioridad, q } = req.filtros;
-  const filtro = {};
-  if (estado) filtro.estado = estado;
-  if (prioridad) filtro.prioridad = prioridad;
+// GET /api/tickets?status=&priority=&q=
+router.get("/", validateQuery(filtersSchema), async (req, res) => {
+  const { status, priority, q } = req.filters;
+  const filter = {};
+  if (status) filter.status = status;
+  if (priority) filter.priority = priority;
   if (q) {
-    const regex = new RegExp(escaparRegex(q), "i");
-    filtro.$or = [{ asunto: regex }, { cliente: regex }];
+    const regex = new RegExp(escapeRegex(q), "i");
+    filter.$or = [{ subject: regex }, { customer: regex }];
   }
 
-  const tickets = await Ticket.find(filtro)
+  const tickets = await Ticket.find(filter)
     .sort({ createdAt: -1 })
-    .populate("agenteId", CAMPOS_AGENTE); // 13. agente resuelto, no solo el id
+    .populate("agentId", AGENT_FIELDS); // the agent resolved, not just its id
 
   res.json(tickets);
 });
 
-// 2. GET /api/tickets/:id
-router.get("/:id", validarId, async (req, res) => {
-  const ticket = await Ticket.findById(req.params.id).populate("agenteId", CAMPOS_AGENTE);
-  if (!ticket) return res.status(404).json({ error: "Ticket no encontrado" });
+// GET /api/tickets/:id
+router.get("/:id", validateId, async (req, res) => {
+  const ticket = await Ticket.findById(req.params.id).populate("agentId", AGENT_FIELDS);
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
   res.json(ticket);
 });
 
-// 3. POST /api/tickets — el estado siempre nace "abierto"
-router.post("/", validarBody(crearTicketSchema), async (req, res) => {
-  const ticket = await Ticket.create({ ...req.body, estado: "abierto", agenteId: null });
+// POST /api/tickets — a new ticket is always "open"
+router.post("/", validateBody(createTicketSchema), async (req, res) => {
+  const ticket = await Ticket.create({ ...req.body, status: "open", agentId: null });
   res.status(201).json(ticket);
 });
 
-// 4. PUT /api/tickets/:id
-router.put("/:id", validarId, validarBody(actualizarTicketSchema), async (req, res) => {
+// PUT /api/tickets/:id
+router.put("/:id", validateId, validateBody(updateTicketSchema), async (req, res) => {
   const ticket = await Ticket.findByIdAndUpdate(req.params.id, req.body, {
-    new: true, // devuelve el documento ya actualizado
-    runValidators: true, // aplica las validaciones del esquema también al actualizar
-  }).populate("agenteId", CAMPOS_AGENTE);
+    new: true, // return the updated document
+    runValidators: true, // apply the schema's validation on updates too
+  }).populate("agentId", AGENT_FIELDS);
 
-  if (!ticket) return res.status(404).json({ error: "Ticket no encontrado" });
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
   res.json(ticket);
 });
 
-// 5. DELETE /api/tickets/:id
-router.delete("/:id", validarId, async (req, res) => {
+// DELETE /api/tickets/:id
+router.delete("/:id", validateId, async (req, res) => {
   const ticket = await Ticket.findByIdAndDelete(req.params.id);
-  if (!ticket) return res.status(404).json({ error: "Ticket no encontrado" });
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
   res.status(204).end();
 });
 
-// 6. POST /api/tickets/:id/comentarios — comentario embebido
-router.post("/:id/comentarios", validarId, validarBody(comentarioSchema), async (req, res) => {
+// POST /api/tickets/:id/comments — an embedded comment
+router.post("/:id/comments", validateId, validateBody(commentSchema), async (req, res) => {
   const ticket = await Ticket.findById(req.params.id);
-  if (!ticket) return res.status(404).json({ error: "Ticket no encontrado" });
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
 
-  ticket.comentarios.push({ autor: req.body.autor, texto: req.body.texto }); // fecha: default Date.now
+  ticket.comments.push({ author: req.body.author, text: req.body.text }); // date: default Date.now
   await ticket.save();
-  await ticket.populate("agenteId", CAMPOS_AGENTE);
+  await ticket.populate("agentId", AGENT_FIELDS);
 
   res.status(201).json(ticket);
 });
 
-// 12. POST /api/tickets/:id/asignar — { "agenteId": "<id>" }
-router.post("/:id/asignar", validarId, validarBody(asignarSchema), async (req, res) => {
-  // (validarId y asignarSchema ya garantizaron el formato ObjectId de ambos ids → 400)
+// POST /api/tickets/:id/assign — { "agentId": "<id>" }
+router.post("/:id/assign", validateId, validateBody(assignSchema), async (req, res) => {
+  // (validateId and assignSchema already ensured both ids are ObjectIds → 400)
 
-  // a) El ticket debe existir
+  // a) The ticket must exist
   const ticket = await Ticket.findById(req.params.id);
-  if (!ticket) return res.status(404).json({ error: "Ticket no encontrado" });
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
 
-  // b) El agente debe existir...
-  const agente = await Agente.findById(req.body.agenteId);
-  if (!agente) {
-    return res.status(404).json({ error: "El agente indicado no existe" });
+  // b) The agent must exist...
+  const agent = await Agent.findById(req.body.agentId);
+  if (!agent) {
+    return res.status(404).json({ error: "That agent doesn't exist" });
   }
 
-  // c) ...y estar activo
-  if (!agente.activo) {
+  // c) ...and be active
+  if (!agent.active) {
     return res.status(400).json({
-      error: `El agente ${agente.nombre} está inactivo y no puede recibir tickets`,
+      error: `${agent.name} is inactive and can't take tickets`,
     });
   }
 
-  // d) Todo válido: se escribe la asignación
-  ticket.agenteId = agente._id;
+  // d) All valid: write the assignment
+  ticket.agentId = agent._id;
   await ticket.save();
-  await ticket.populate("agenteId", CAMPOS_AGENTE);
+  await ticket.populate("agentId", AGENT_FIELDS);
 
-  res.json(ticket); // 200 con el agente ya resuelto
+  res.json(ticket); // 200 with the agent already resolved
 });
 
 export default router;

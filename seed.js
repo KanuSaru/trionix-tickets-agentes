@@ -1,76 +1,76 @@
-// Datos de prueba. ¡OJO! Borra los tickets y agentes existentes en la base de MONGODB_URI.
-// Uso: npm run seed
+// Sample data. CAREFUL: it deletes the existing tickets and agents in the MONGODB_URI database.
+// Usage: npm run seed
 import "dotenv/config";
 import mongoose from "mongoose";
-import { conectarDB } from "./db.js";
-import Agente from "./models/Agente.js";
+import { connectDB } from "./db.js";
+import Agent from "./models/Agent.js";
 import Ticket from "./models/Ticket.js";
 
 try {
-  await conectarDB();
+  await connectDB();
 
   await Ticket.deleteMany({});
-  await Agente.deleteMany({});
-  await Agente.createIndexes();
+  await Agent.deleteMany({});
+  await Agent.createIndexes();
   await Ticket.createIndexes();
 
-  const [laura, carlos, sofia, andres] = await Agente.insertMany([
-    { nombre: "Laura Gómez", email: "laura.gomez@trionixlabs.com", especialidad: "redes" },
-    { nombre: "Carlos Martínez", email: "carlos.martinez@trionixlabs.com", especialidad: "software" },
-    { nombre: "Sofía Herrera", email: "sofia.herrera@trionixlabs.com", especialidad: "hardware" },
-    // Agente inactivo: sirve para probar el 400 de la asignación
-    { nombre: "Andrés Pérez", email: "andres.perez@trionixlabs.com", especialidad: "general", activo: false },
+  const [laura, carlos, sofia] = await Agent.insertMany([
+    { name: "Laura Gómez", email: "laura.gomez@trionixlabs.com", specialty: "networks" },
+    { name: "Carlos Martínez", email: "carlos.martinez@trionixlabs.com", specialty: "software" },
+    { name: "Sofía Herrera", email: "sofia.herrera@trionixlabs.com", specialty: "hardware" },
+    // An inactive agent: for trying the 400 on assignment
+    { name: "Andrés Pérez", email: "andres.perez@trionixlabs.com", specialty: "general", active: false },
   ]);
 
   await Ticket.insertMany([
     {
-      cliente: "Distribuidora Caribe",
-      asunto: "Sin conexión a internet en la sede norte",
-      prioridad: "alta",
-      agenteId: laura._id,
-      comentarios: [{ autor: "Laura Gómez", texto: "Revisando el router principal de la sede." }],
+      customer: "Distribuidora Caribe",
+      subject: "No internet connection at the north office",
+      priority: "high",
+      agentId: laura._id,
+      comments: [{ author: "Laura Gómez", text: "Checking the office's main router." }],
     },
     {
-      cliente: "Clínica del Prado",
-      asunto: "Error al generar facturas en el sistema",
-      prioridad: "alta",
-      agenteId: carlos._id,
+      customer: "Clínica del Prado",
+      subject: "Error when generating invoices in the system",
+      priority: "high",
+      agentId: carlos._id,
     },
     {
-      cliente: "Colegio San Marcos",
-      asunto: "Impresora del laboratorio no imprime",
-      prioridad: "media",
-      agenteId: sofia._id,
-      estado: "resuelto",
-      comentarios: [
-        { autor: "Sofía Herrera", texto: "Se reemplazó el fusor de la impresora." },
-        { autor: "Colegio San Marcos", texto: "Confirmado, ya funciona. ¡Gracias!" },
+      customer: "Colegio San Marcos",
+      subject: "The lab printer won't print",
+      priority: "medium",
+      agentId: sofia._id,
+      status: "resolved",
+      comments: [
+        { author: "Sofía Herrera", text: "Replaced the printer's fuser." },
+        { author: "Colegio San Marcos", text: "Confirmed, it works now. Thanks!" },
       ],
     },
     {
-      cliente: "Ferretería El Puerto",
-      asunto: "Solicitud de instalación de antivirus",
-      prioridad: "baja",
+      customer: "Ferretería El Puerto",
+      subject: "Request to install antivirus software",
+      priority: "low",
     },
     {
-      cliente: "Hotel Malecón",
-      asunto: "Wifi de huéspedes muy lento en el piso 3",
-      prioridad: "media",
-      agenteId: laura._id,
+      customer: "Hotel Malecón",
+      subject: "Guest wifi very slow on the 3rd floor",
+      priority: "medium",
+      agentId: laura._id,
     },
     {
-      cliente: "Restaurante La Cayena",
-      asunto: "Actualizar el software del punto de venta",
-      prioridad: "baja",
-      agenteId: carlos._id,
-      estado: "resuelto",
+      customer: "Restaurante La Cayena",
+      subject: "Update the point-of-sale software",
+      priority: "low",
+      agentId: carlos._id,
+      status: "resolved",
     },
   ]);
 
-  const [nAgentes, nTickets] = await Promise.all([Agente.countDocuments(), Ticket.countDocuments()]);
-  console.log(`✔ Seed completado: ${nAgentes} agentes y ${nTickets} tickets`);
+  const [agentCount, ticketCount] = await Promise.all([Agent.countDocuments(), Ticket.countDocuments()]);
+  console.log(`✔ Seed done: ${agentCount} agents and ${ticketCount} tickets`);
 } catch (err) {
-  console.error("✘ Error en el seed:", err.message);
+  console.error("✘ Seed error:", err.message);
   process.exitCode = 1;
 } finally {
   await mongoose.disconnect();

@@ -1,55 +1,55 @@
-import "dotenv/config"; // carga .env en local (en producción las variables vienen del servidor)
+import "dotenv/config"; // loads .env locally (in production the variables come from the host)
 import express from "express";
 import mongoose from "mongoose";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { conectarDB } from "./db.js";
+import { connectDB } from "./db.js";
 import Ticket from "./models/Ticket.js";
-import Agente from "./models/Agente.js";
+import Agent from "./models/Agent.js";
 import ticketsRouter from "./routes/tickets.js";
-import agentesRouter from "./routes/agentes.js";
-import { rutaNoEncontrada, manejarErrores } from "./middleware/errores.js";
+import agentsRouter from "./routes/agents.js";
+import { notFound, handleErrors } from "./middleware/errors.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
-// Middlewares
+// Middleware
 app.use(express.json());
-app.use(express.static(path.join(__dirname, "public"))); // frontend estático
+app.use(express.static(path.join(__dirname, "public"))); // static frontend
 
-// Estado del servicio (útil para verificar el despliegue)
+// Service status (handy for checking a deployment)
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
-    baseDeDatos: mongoose.connection.readyState === 1 ? "conectada" : "desconectada",
+    database: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
   });
 });
 
-// Rutas de la API
+// API routes
 app.use("/api/tickets", ticketsRouter);
-app.use("/api/agentes", agentesRouter);
+app.use("/api/agents", agentsRouter);
 
-// 404 para rutas /api inexistentes y manejo uniforme de errores (siempre al final)
-app.use("/api", rutaNoEncontrada);
-app.use(manejarErrores);
+// 404 for unknown /api routes and uniform error handling (always last)
+app.use("/api", notFound);
+app.use(handleErrors);
 
-// Arranque: primero MongoDB, después app.listen
+// Startup: MongoDB first, then app.listen
 const PORT = process.env.PORT || 3000;
 
 try {
-  await conectarDB();
+  await connectDB();
 
-  // Asegura que los índices del esquema existan en la base (incluido el unique de email),
-  // también en producción (Atlas), antes de aceptar peticiones.
-  await Agente.createIndexes();
+  // Make sure the schema's indexes exist in the database (including the unique email),
+  // in production (Atlas) too, before accepting requests.
+  await Agent.createIndexes();
   await Ticket.createIndexes();
-  console.log("✔ Índices verificados (agentes.email único, tickets.agenteId+estado)");
+  console.log("✔ Indexes checked (agents.email unique, tickets.agentId+status)");
 
   app.listen(PORT, () => {
-    console.log(`✔ Servidor escuchando en http://localhost:${PORT}`);
+    console.log(`✔ Server listening on http://localhost:${PORT}`);
   });
 } catch (err) {
-  console.error("✘ No se pudo iniciar la aplicación:", err.message);
+  console.error("✘ The app couldn't start:", err.message);
   process.exit(1);
 }

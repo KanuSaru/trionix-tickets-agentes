@@ -1,50 +1,48 @@
 import mongoose from "mongoose";
 
-export const PRIORIDADES = ["baja", "media", "alta"];
-export const ESTADOS = ["abierto", "resuelto"];
+export const PRIORITIES = ["low", "medium", "high"];
+export const STATUSES = ["open", "resolved"];
 
-// Campos del agente que se devuelven al resolver la referencia con populate
-export const CAMPOS_AGENTE = "nombre especialidad";
+// Agent fields returned when populate resolves the reference
+export const AGENT_FIELDS = "name specialty";
 
 const ticketSchema = new mongoose.Schema(
   {
-    cliente: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
-    asunto: { type: String, required: true, trim: true, minlength: 5, maxlength: 200 },
-    prioridad: { type: String, enum: PRIORIDADES, required: true },
-    estado: { type: String, enum: ESTADOS, default: "abierto" },
-    // Comentarios EMBEBIDOS: viven dentro del documento del ticket
-    comentarios: [
-      { autor: String, texto: String, fecha: { type: Date, default: Date.now } },
-    ],
-    // REFERENCIA a la colección agentes. Sin `ref: "Agente"`, populate() no funcionaría.
-    agenteId: { type: mongoose.Schema.Types.ObjectId, ref: "Agente", default: null },
+    customer: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
+    subject: { type: String, required: true, trim: true, minlength: 5, maxlength: 200 },
+    priority: { type: String, enum: PRIORITIES, required: true },
+    status: { type: String, enum: STATUSES, default: "open" },
+    // EMBEDDED comments: they live inside the ticket's document
+    comments: [{ author: String, text: String, date: { type: Date, default: Date.now } }],
+    // REFERENCE to the agents collection. Without `ref: "Agent"`, populate() wouldn't work.
+    agentId: { type: mongoose.Schema.Types.ObjectId, ref: "Agent", default: null },
   },
   { timestamps: true }
 );
 
-// BONUS 23 — Índice compuesto { agenteId, estado }.
-// Sirve para las consultas que filtran tickets por agente (y opcionalmente por estado):
-//   - GET /api/agentes/:id/tickets            → find({ agenteId })
-//   - DELETE /api/agentes/:id (regla del 409) → countDocuments({ agenteId, estado: "abierto" })
-//   - $lookup de GET /api/agentes/stats       → busca tickets por agenteId
-ticketSchema.index({ agenteId: 1, estado: 1 });
+// Compound index { agentId, status }.
+// It serves the queries that filter tickets by agent (and optionally by status):
+//   - GET /api/agents/:id/tickets            → find({ agentId })
+//   - DELETE /api/agents/:id (the 409 rule)  → countDocuments({ agentId, status: "open" })
+//   - the $lookup in GET /api/agents/stats   → finds tickets by agentId
+ticketSchema.index({ agentId: 1, status: 1 });
 
-// Al convertir a JSON: si agenteId fue resuelto con populate, lo exponemos como `agente`
-// (objeto con nombre y especialidad) y dejamos `agenteId` como el id plano.
-// Si no hay agente asignado, `agente` es null.
+// When converting to JSON: if populate resolved agentId, expose it as `agent`
+// (an object with name and specialty) and keep `agentId` as the plain id.
+// With no agent assigned, `agent` is null.
 ticketSchema.set("toJSON", {
   transform(_doc, ret) {
-    if (!Object.hasOwn(ret, "agenteId")) return ret; // no tocar subdocumentos (comentarios)
-    const ref = ret.agenteId;
+    if (!Object.hasOwn(ret, "agentId")) return ret; // leave subdocuments (comments) alone
+    const ref = ret.agentId;
 
     if (ref instanceof mongoose.Types.ObjectId) {
-      // Referencia sin poblar: se deja como está (todas nuestras rutas hacen populate)
+      // Unpopulated reference: left as is (every route populates it)
     } else if (ref) {
-      ret.agente = ref; // { _id, nombre, especialidad }
-      ret.agenteId = ref._id;
+      ret.agent = ref; // { _id, name, specialty }
+      ret.agentId = ref._id;
     } else {
-      ret.agente = null; // sin asignar (o el agente ya no existe)
-      ret.agenteId = null;
+      ret.agent = null; // unassigned (or the agent no longer exists)
+      ret.agentId = null;
     }
 
     delete ret.__v;
