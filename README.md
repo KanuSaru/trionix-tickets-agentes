@@ -32,6 +32,19 @@ BASE_URL=https://your-app.example.com npm run test:api  # the same against a dep
 
 The script creates its own data, checks every status code (200/201/204/400/404/409) in 53 checks, and deletes the data at the end.
 
+## Run with Docker
+
+Needs Docker with Compose v2. `compose.yaml` starts the app and a MongoDB 8 server (data in the `mongo-data` volume); no `.env` file is used, because compose sets `MONGODB_URI=mongodb://mongo:27017/trionix`.
+
+```bash
+docker compose up -d --build --wait         # http://localhost:3000 (another host port: APP_PORT=8080 docker compose up …)
+docker compose run --rm app node seed.js    # (optional) sample data — DELETES existing data
+npm run test:api                            # the 53 API checks against the container (with APP_PORT, also set BASE_URL=http://localhost:$APP_PORT)
+docker compose down                         # add -v to also delete the database volume
+```
+
+The image alone, against a MongoDB of your own: `docker build -t trionix-tickets .` and `docker run -p 3000:3000 -e MONGODB_URI=… trionix-tickets`. The image runs as a non-root user and has a healthcheck on `/api/health`. CI (`.github/workflows/docker.yml`) builds it, starts the stack and runs the API tests on pushes to `main` and on pull requests.
+
 ## Environment variables
 
 | Variable      | Required | Description |
@@ -50,6 +63,9 @@ Real values go in `.env` (locally) or in the host's dashboard (production). `.en
 ├── middleware/    validate.js (Joi and ObjectId checks), errors.js (uniform error handling)
 ├── tests/         api-test.js (automatic API test)
 ├── docs/          screenshot.png
+├── .github/       workflows/docker.yml (CI: build the image + API tests)
+├── Dockerfile     production image
+├── compose.yaml   app + MongoDB for Docker
 ├── db.js          MongoDB connection
 ├── seed.js        sample data
 └── app.js         Express startup
