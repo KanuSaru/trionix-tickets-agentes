@@ -1,0 +1,18 @@
+# Keep the build context small and free of secrets
+node_modules
+npm-debug.log*
+.env
+.env.*
+.git
+.gitignore
+.github
+.dockerignore
+Dockerfile
+compose.yaml
+docs
+tests
+coverage
+*.md
+.DS_Store
+.vscode
+.idea

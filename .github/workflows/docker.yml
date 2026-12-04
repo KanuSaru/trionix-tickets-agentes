@@ -1,0 +1,46 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compose-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # The API test script runs on the runner (it only uses the built-in fetch)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build the image
+        run: docker compose build
+
+      - name: Start the stack and wait until it is healthy
+        run: docker compose up -d --wait --wait-timeout 120
+
+      - name: Health check
+        run: curl -fsS http://localhost:3000/api/health
+
+      - name: API tests (53 checks)
+        run: npm run test:api
+        env:
+          BASE_URL: http://localhost:3000
+
+      - name: Seed script runs in the container
+        run: |
+          docker compose run --rm app node seed.js
+          curl -fsS http://localhost:3000/api/agents | node -e "let s='';process.stdin.on('data',c=>s+=c).on('end',()=>{const n=JSON.parse(s).length;console.log(n+' agents after seeding');process.exit(n>0?0:1)})"
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v

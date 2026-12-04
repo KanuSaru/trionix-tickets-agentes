@@ -32,6 +32,19 @@ BASE_URL=https://tu-app.example.com npm run test:api    # lo mismo contra un des
 
 El script crea sus propios datos, verifica cada código de estado (200/201/204/400/404/409) en 53 comprobaciones y los borra al final.
 
+## Correrlo con Docker
+
+Requiere Docker con Compose v2. `compose.yaml` levanta la app y un servidor MongoDB 8 (datos en el volumen `mongo-data`); no se usa archivo `.env`, porque compose define `MONGODB_URI=mongodb://mongo:27017/trionix`.
+
+```bash
+docker compose up -d --build --wait         # http://localhost:3000 (otro puerto en el host: APP_PORT=8080 docker compose up …)
+docker compose run --rm app node seed.js    # (opcional) datos de ejemplo — BORRA los datos existentes
+npm run test:api                            # las 53 comprobaciones de la API contra el contenedor (con APP_PORT, define también BASE_URL=http://localhost:$APP_PORT)
+docker compose down                         # agrega -v para borrar también el volumen de la base de datos
+```
+
+Solo la imagen, contra tu propio MongoDB: `docker build -t trionix-tickets .` y `docker run -p 3000:3000 -e MONGODB_URI=… trionix-tickets`. La imagen corre con un usuario sin privilegios y tiene un healthcheck sobre `/api/health`. El CI (`.github/workflows/docker.yml`) la construye, levanta el stack y corre las pruebas de la API en cada push a `main` y en cada pull request.
+
 ## Variables de entorno
 
 | Variable      | Obligatoria | Descripción |
@@ -50,6 +63,9 @@ Los valores reales van en `.env` (local) o en el panel del servidor (producción
 ├── middleware/    validate.js (Joi y ObjectId), errors.js (manejo uniforme de errores)
 ├── tests/         api-test.js (prueba automática de la API)
 ├── docs/          screenshot.png
+├── .github/       workflows/docker.yml (CI: construye la imagen + pruebas de la API)
+├── Dockerfile     imagen de producción
+├── compose.yaml   app + MongoDB para Docker
 ├── db.js          conexión a MongoDB
 ├── seed.js        datos de prueba
 └── app.js         arranque de Express

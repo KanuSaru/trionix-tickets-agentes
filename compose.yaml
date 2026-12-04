@@ -1,0 +1,32 @@
+# Local stack: the API + a MongoDB server with a persistent volume.
+#   docker compose up -d --build --wait     → http://localhost:3000
+#   docker compose run --rm app node seed.js  (optional; DELETES existing data)
+#   docker compose down                      (add -v to also delete the database volume)
+services:
+  app:
+    build: .
+    image: trionix-tickets-agentes
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/trionix
+      PORT: "3000"
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:8
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
